@@ -1,17 +1,11 @@
 package com.myott.hub
 
-import android.annotation.SuppressLint
+import android.net.Uri
 import android.os.Bundle
-import android.view.ViewGroup
-import android.webkit.CookieManager
-import android.webkit.WebChromeClient
-import android.webkit.WebResourceRequest
-import android.webkit.WebSettings
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.annotation.OptIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,76 +16,90 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.MediaItem
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
+import coil.compose.AsyncImage
 
-data class OttSite(
-    val name: String,
+data class MovieItem(
+    val id: String,
+    val title: String,
     val category: String,
-    val webUrl: String,
-    val tag: String = "OTT"
+    val year: String,
+    val rating: String,
+    val posterUrl: String,
+    val streamUrl: String
 )
 
-val allOttSites = listOf(
-    OttSite("Hoichoi", "Bangla OTT", "https://www.hoichoi.tv"),
-    OttSite("Chorki", "Bangla OTT", "https://www.chorki.com"),
-    OttSite("Bongo", "Bangla OTT", "https://bongobd.com"),
-    OttSite("Bioscope+", "Bangla OTT", "https://www.bioscopelive.com", "Live"),
-    OttSite("Toffee", "Bangla OTT", "https://toffeelive.com", "Live"),
-    OttSite("Binge", "Bangla OTT", "https://binge.buzz"),
-    OttSite("DeeptoPlay", "Bangla OTT", "https://www.deeptoplay.com"),
-    OttSite("BanglaFlix", "Bangla OTT", "https://banglaflix.com.bd"),
-    OttSite("TeleFlix", "Bangla OTT", "https://teleflix.com.bd"),
-    OttSite("Cinespot", "Bangla OTT", "https://www.cinespot.mobi"),
-    OttSite("Jagobd", "Free/Live", "https://www.jagobd.com", "Live"),
-    OttSite("Netflix", "International", "https://www.netflix.com"),
-    OttSite("Prime Video", "International", "https://www.primevideo.com"),
-    OttSite("JioHotstar", "International", "https://www.hotstar.com"),
-    OttSite("SonyLIV", "International", "https://www.sonyliv.com"),
-    OttSite("Zee5", "International", "https://www.zee5.com"),
-    OttSite("ALTT", "International", "https://www.altt.co.in"),
-    OttSite("Ullu", "International", "https://ullu.app"),
-    OttSite("T Sports", "Sports", "https://www.tsports.com", "Live"),
-    OttSite("Rabbitholebd", "Sports", "https://www.rabbitholebd.com", "Live"),
-    OttSite("Pluto TV", "Free/Live", "https://pluto.tv", "Live"),
-    OttSite("Plex TV", "Free/Live", "https://watch.plex.tv", "Live")
+val sampleMovies = listOf(
+    MovieItem(
+        "1", "Big Buck Bunny", "Animation", "2008", "8.2",
+        "https://upload.wikimedia.org/wikipedia/commons/c/c5/Big_buck_bunny_poster_big.jpg",
+        "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4"
+    ),
+    MovieItem(
+        "2", "Sintel", "Fantasy", "2010", "8.5",
+        "https://upload.wikimedia.org/wikipedia/commons/8/8f/Sintel_poster.jpg",
+        "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4"
+    ),
+    MovieItem(
+        "3", "Tears of Steel", "Sci-Fi", "2012", "7.8",
+        "https://upload.wikimedia.org/wikipedia/commons/6/63/Tears_of_Steel_poster.jpg",
+        "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4"
+    ),
+    MovieItem(
+        "4", "Elephant Dream", "Sci-Fi", "2006", "7.4",
+        "https://upload.wikimedia.org/wikipedia/commons/0/0c/ElephantsDreamPoster.jpg",
+        "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4"
+    )
 )
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            OttHubApp()
+            MovieBoxApp()
         }
     }
 }
 
 @Composable
-fun OttHubApp() {
-    val categories = listOf("All", "Bangla OTT", "International", "Sports", "Free/Live")
+fun MovieBoxApp() {
+    val categories = listOf("All", "Animation", "Sci-Fi", "Fantasy")
     var selectedCategory by remember { mutableStateOf("All") }
-    var activeSite by remember { mutableStateOf<OttSite?>(null) }
+    var searchQuery by remember { mutableStateOf("") }
+    var activeMovie by remember { mutableStateOf<MovieItem?>(null) }
 
-    if (activeSite != null) {
-        InAppBrowserScreen(
-            site = activeSite!!,
-            onClose = { activeSite = null }
+    if (activeMovie != null) {
+        NativeVideoPlayerScreen(
+            movie = activeMovie!!,
+            onClose = { activeMovie = null }
         )
         return
     }
 
-    val filtered = remember(selectedCategory) {
-        if (selectedCategory == "All") allOttSites
-        else allOttSites.filter { it.category == selectedCategory }
+    val filtered = remember(selectedCategory, searchQuery) {
+        sampleMovies.filter { movie ->
+            (selectedCategory == "All" || movie.category == selectedCategory) &&
+                movie.title.contains(searchQuery, ignoreCase = true)
+        }
     }
 
     Column(
@@ -101,8 +109,26 @@ fun OttHubApp() {
             .padding(16.dp)
     ) {
         Text("MyOTT Hub", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Text("Watch Directly Inside the App", color = Color(0xFF94A3B8), fontSize = 12.sp)
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(10.dp))
+
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            placeholder = { Text("Search movies...", color = Color(0xFF94A3B8)) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = Color.White,
+                unfocusedTextColor = Color.White,
+                focusedBorderColor = Color(0xFF10B981),
+                unfocusedBorderColor = Color(0x33FFFFFF),
+                focusedContainerColor = Color(0x1AFFFFFF),
+                unfocusedContainerColor = Color(0x1AFFFFFF)
+            )
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
 
         Row(
             modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -115,7 +141,7 @@ fun OttHubApp() {
                         .clip(RoundedCornerShape(20.dp))
                         .background(if (isSelected) Color(0xFF10B981) else Color(0x26FFFFFF))
                         .clickable { selectedCategory = cat }
-                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                        .padding(horizontal = 14.dp, vertical = 7.dp)
                 ) {
                     Text(
                         text = cat,
@@ -127,82 +153,104 @@ fun OttHubApp() {
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = 115.dp),
+            columns = GridCells.Adaptive(minSize = 135.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            items(filtered) { site ->
-                OttCard(site) { activeSite = site }
+            items(filtered) { movie ->
+                MoviePosterCard(movie) { activeMovie = movie }
             }
         }
     }
 }
 
 @Composable
-fun OttCard(site: OttSite, onClick: () -> Unit) {
-    val badgeColor = if (site.tag == "Live") Color(0xFF10B981) else Color(0xFF60A5FA)
-    Column(
+fun MoviePosterCard(movie: MovieItem, onClick: () -> Unit) {
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(90.dp)
+            .height(210.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(Color(0x1FFFFFFF))
+            .background(Color(0xFF1E293B))
             .border(1.dp, Color(0x2EFFFFFF), RoundedCornerShape(14.dp))
             .clickable { onClick() }
-            .padding(10.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
-        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(
-            text = site.name,
-            color = Color.White,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center,
-            maxLines = 1
+        AsyncImage(
+            model = movie.posterUrl,
+            contentDescription = movie.title,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
         )
         Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(10.dp))
-                .background(badgeColor.copy(alpha = 0.2f))
-                .padding(horizontal = 8.dp, vertical = 3.dp)
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(Color.Transparent, Color(0xDD000000)),
+                        startY = 180f
+                    )
+                )
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(8.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(Color(0xAA000000))
+                .padding(horizontal = 6.dp, vertical = 2.dp)
+        ) {
+            Text("★ ${movie.rating}", color = Color(0xFFFACC15), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        }
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(10.dp)
         ) {
             Text(
-                text = "● ${site.tag}",
-                color = badgeColor,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Medium
+                text = movie.title,
+                color = Color.White,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = "${movie.year} • ${movie.category}",
+                color = Color(0xFFCBD5E1),
+                fontSize = 10.sp
             )
         }
     }
 }
 
-@SuppressLint("SetJavaScriptEnabled")
+@OptIn(UnstableApi::class)
 @Composable
-fun InAppBrowserScreen(site: OttSite, onClose: () -> Unit) {
-    var webViewRef by remember { mutableStateOf<WebView?>(null) }
-
-    // মোবাইলের Back বাটন চাপলে আগের পেজে যাবে বা অ্যাপের হোমে ফিরবে
-    BackHandler {
-        if (webViewRef?.canGoBack() == true) {
-            webViewRef?.goBack()
-        } else {
-            onClose()
+fun NativeVideoPlayerScreen(movie: MovieItem, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val exoPlayer = remember {
+        ExoPlayer.Builder(context).build().apply {
+            setMediaItem(MediaItem.fromUri(Uri.parse(movie.streamUrl)))
+            prepare()
+            playWhenReady = true
         }
     }
 
+    DisposableEffect(Unit) {
+        onDispose { exoPlayer.release() }
+    }
+
+    BackHandler { onClose() }
+
     Column(modifier = Modifier.fillMaxSize().background(Color.Black)) {
-        // টপ বার
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(Color(0xFF0F172A))
                 .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = "← Back",
@@ -211,41 +259,23 @@ fun InAppBrowserScreen(site: OttSite, onClose: () -> Unit) {
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.clickable { onClose() }
             )
+            Spacer(modifier = Modifier.width(12.dp))
             Text(
-                text = site.name,
+                text = movie.title,
                 color = Color.White,
                 fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
-            Spacer(modifier = Modifier.width(40.dp))
         }
 
-        // অ্যাপের ভেতরেই WebView প্লেয়ার
         AndroidView(
             modifier = Modifier.fillMaxSize(),
-            factory = { context ->
-                WebView(context).apply {
-                    layoutParams = ViewGroup.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT
-                    )
-                    CookieManager.getInstance().setAcceptCookie(true)
-                    CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-                    settings.javaScriptEnabled = true
-                    settings.domStorageEnabled = true
-                    settings.mediaPlaybackRequiresUserGesture = false
-                    settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-                    webChromeClient = WebChromeClient()
-                    webViewClient = object : WebViewClient() {
-                        override fun shouldOverrideUrlLoading(
-                            view: WebView?,
-                            request: WebResourceRequest?
-                        ): Boolean {
-                            return false // সব লিংক অ্যাপের ভেতরেই ওপেন হবে
-                        }
-                    }
-                    loadUrl(site.webUrl)
-                    webViewRef = this
+            factory = { ctx ->
+                PlayerView(ctx).apply {
+                    player = exoPlayer
+                    useController = true
                 }
             }
         )
