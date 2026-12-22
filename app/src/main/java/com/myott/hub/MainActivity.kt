@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -23,11 +24,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -37,69 +38,71 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.net.URL
 
-data class MovieItem(
-    val id: String,
+data class M3uChannel(
     val title: String,
-    val category: String,
-    val year: String,
-    val rating: String,
-    val posterUrl: String,
-    val streamUrl: String
+    val logoUrl: String,
+    val streamUrl: String,
+    val group: String
 )
 
-val sampleMovies = listOf(
-    MovieItem(
-        "1", "Big Buck Bunny", "Animation", "2008", "8.2",
-        "https://upload.wikimedia.org/wikipedia/commons/c/c5/Big_buck_bunny_poster_big.jpg",
-        "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4"
-    ),
-    MovieItem(
-        "2", "Sintel", "Fantasy", "2010", "8.5",
-        "https://upload.wikimedia.org/wikipedia/commons/8/8f/Sintel_poster.jpg",
-        "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4"
-    ),
-    MovieItem(
-        "3", "Tears of Steel", "Sci-Fi", "2012", "7.8",
-        "https://upload.wikimedia.org/wikipedia/commons/6/63/Tears_of_Steel_poster.jpg",
-        "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4"
-    ),
-    MovieItem(
-        "4", "Elephant Dream", "Sci-Fi", "2006", "7.4",
-        "https://upload.wikimedia.org/wikipedia/commons/0/0c/ElephantsDreamPoster.jpg",
-        "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4"
-    )
+data class M3uSource(
+    val label: String,
+    val url: String
+)
+
+// এখানে আপনার পছন্দের যেকোনো ফ্রি M3U / M3U8 লিংক বসাতে বা পরিবর্তন করতে পারবেন
+val m3uSources = listOf(
+    M3uSource("Bangla", "https://iptv-org.github.io/iptv/languages/bn.m3u"),
+    M3uSource("Movies", "https://iptv-org.github.io/iptv/categories/movies.m3u"),
+    M3uSource("Sports", "https://iptv-org.github.io/iptv/categories/sports.m3u"),
+    M3uSource("Free-TV", "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8")
 )
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MovieBoxApp()
+            M3uOttApp()
         }
     }
 }
 
 @Composable
-fun MovieBoxApp() {
-    val categories = listOf("All", "Animation", "Sci-Fi", "Fantasy")
-    var selectedCategory by remember { mutableStateOf("All") }
+fun M3uOttApp() {
+    var selectedSource by remember { mutableStateOf(m3uSources.first()) }
+    var channels by remember { mutableStateOf<List<M3uChannel>>(emptyList()) }
+    var isLoading by remember { mutableStateOf(true) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
     var searchQuery by remember { mutableStateOf("") }
-    var activeMovie by remember { mutableStateOf<MovieItem?>(null) }
+    var activeChannel by remember { mutableStateOf<M3uChannel?>(null) }
 
-    if (activeMovie != null) {
+    LaunchedEffect(selectedSource) {
+        isLoading = true
+        errorMsg = null
+        try {
+            channels = fetchAndParseM3u(selectedSource.url)
+        } catch (e: Exception) {
+            errorMsg = "প্লেলিস্ট লোড করা যায়নি। ইন্টারনেট কানেকশন চেক করুন।"
+            channels = emptyList()
+        }
+        isLoading = false
+    }
+
+    if (activeChannel != null) {
         NativeVideoPlayerScreen(
-            movie = activeMovie!!,
-            onClose = { activeMovie = null }
+            channel = activeChannel!!,
+            onClose = { activeChannel = null }
         )
         return
     }
 
-    val filtered = remember(selectedCategory, searchQuery) {
-        sampleMovies.filter { movie ->
-            (selectedCategory == "All" || movie.category == selectedCategory) &&
-                movie.title.contains(searchQuery, ignoreCase = true)
-        }
+    val filtered = remember(channels, searchQuery) {
+        if (searchQuery.isBlank()) channels
+        else channels.filter { it.title.contains(searchQuery, ignoreCase = true) }
     }
 
     Column(
@@ -109,12 +112,13 @@ fun MovieBoxApp() {
             .padding(16.dp)
     ) {
         Text("MyOTT Hub", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Text("Free Live TV & OTT M3U Streams", color = Color(0xFF94A3B8), fontSize = 12.sp)
         Spacer(modifier = Modifier.height(10.dp))
 
         OutlinedTextField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
-            placeholder = { Text("Search movies...", color = Color(0xFF94A3B8)) },
+            placeholder = { Text("Search channel or movie...", color = Color(0xFF94A3B8)) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
@@ -134,17 +138,17 @@ fun MovieBoxApp() {
             modifier = Modifier.horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            categories.forEach { cat ->
-                val isSelected = selectedCategory == cat
+            m3uSources.forEach { source ->
+                val isSelected = selectedSource == source
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(20.dp))
                         .background(if (isSelected) Color(0xFF10B981) else Color(0x26FFFFFF))
-                        .clickable { selectedCategory = cat }
-                        .padding(horizontal = 14.dp, vertical = 7.dp)
+                        .clickable { selectedSource = source }
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
                 ) {
                     Text(
-                        text = cat,
+                        text = source.label,
                         color = if (isSelected) Color.Black else Color.White,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold
@@ -155,84 +159,97 @@ fun MovieBoxApp() {
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = 135.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            items(filtered) { movie ->
-                MoviePosterCard(movie) { activeMovie = movie }
+        when {
+            isLoading -> {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = Color(0xFF10B981))
+                }
+            }
+            errorMsg != null -> {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(errorMsg!!, color = Color(0xFFF87171), textAlign = TextAlign.Center)
+                }
+            }
+            filtered.isEmpty() -> {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text("কোনো চ্যানেল পাওয়া যায়নি", color = Color(0xFF94A3B8))
+                }
+            }
+            else -> {
+                Text(
+                    text = "${filtered.size}টি চ্যানেল পাওয়া গেছে",
+                    color = Color(0xFF10B981),
+                    fontSize = 11.sp,
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(minSize = 120.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(filtered) { channel ->
+                        ChannelCard(channel) { activeChannel = channel }
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-fun MoviePosterCard(movie: MovieItem, onClick: () -> Unit) {
-    Box(
+fun ChannelCard(channel: M3uChannel, onClick: () -> Unit) {
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .height(210.dp)
+            .height(110.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(Color(0xFF1E293B))
+            .background(Color(0x1FFFFFFF))
             .border(1.dp, Color(0x2EFFFFFF), RoundedCornerShape(14.dp))
             .clickable { onClick() }
+            .padding(10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.SpaceBetween
     ) {
-        AsyncImage(
-            model = movie.posterUrl,
-            contentDescription = movie.title,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize()
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(Color.Transparent, Color(0xDD000000)),
-                        startY = 180f
-                    )
-                )
-        )
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(8.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(Color(0xAA000000))
-                .padding(horizontal = 6.dp, vertical = 2.dp)
-        ) {
-            Text("★ ${movie.rating}", color = Color(0xFFFACC15), fontSize = 10.sp, fontWeight = FontWeight.Bold)
-        }
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(10.dp)
-        ) {
-            Text(
-                text = movie.title,
-                color = Color.White,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+        if (channel.logoUrl.isNotBlank()) {
+            AsyncImage(
+                model = channel.logoUrl,
+                contentDescription = channel.title,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .height(48.dp)
+                    .fillMaxWidth()
             )
-            Text(
-                text = "${movie.year} • ${movie.category}",
-                color = Color(0xFFCBD5E1),
-                fontSize = 10.sp
-            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0x3310B981)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("TV", color = Color(0xFF10B981), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            }
         }
+
+        Text(
+            text = channel.title,
+            color = Color.White,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
 @OptIn(UnstableApi::class)
 @Composable
-fun NativeVideoPlayerScreen(movie: MovieItem, onClose: () -> Unit) {
+fun NativeVideoPlayerScreen(channel: M3uChannel, onClose: () -> Unit) {
     val context = LocalContext.current
-    val exoPlayer = remember {
+    val exoPlayer = remember(channel.streamUrl) {
         ExoPlayer.Builder(context).build().apply {
-            setMediaItem(MediaItem.fromUri(Uri.parse(movie.streamUrl)))
+            setMediaItem(MediaItem.fromUri(Uri.parse(channel.streamUrl)))
             prepare()
             playWhenReady = true
         }
@@ -261,7 +278,7 @@ fun NativeVideoPlayerScreen(movie: MovieItem, onClose: () -> Unit) {
             )
             Spacer(modifier = Modifier.width(12.dp))
             Text(
-                text = movie.title,
+                text = channel.title,
                 color = Color.White,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -280,4 +297,42 @@ fun NativeVideoPlayerScreen(movie: MovieItem, onClose: () -> Unit) {
             }
         )
     }
+}
+
+suspend fun fetchAndParseM3u(urlString: String): List<M3uChannel> = withContext(Dispatchers.IO) {
+    val text = URL(urlString).readText()
+    val result = mutableListOf<M3uChannel>()
+    var currentTitle = ""
+    var currentLogo = ""
+    var currentGroup = ""
+
+    val logoRegex = Regex("""tvg-logo="([^"]*)"""")
+    val groupRegex = Regex("""group-title="([^"]*)"""")
+
+    text.lineSequence().forEach { rawLine ->
+        val line = rawLine.trim()
+        when {
+            line.startsWith("#EXTINF") -> {
+                currentLogo = logoRegex.find(line)?.groupValues?.get(1) ?: ""
+                currentGroup = groupRegex.find(line)?.groupValues?.get(1) ?: ""
+                currentTitle = line.substringAfterLast(",").trim()
+            }
+            line.startsWith("http://") || line.startsWith("https://") -> {
+                if (currentTitle.isNotBlank()) {
+                    result.add(
+                        M3uChannel(
+                            title = currentTitle,
+                            logoUrl = currentLogo,
+                            streamUrl = line,
+                            group = currentGroup
+                        )
+                    )
+                }
+                currentTitle = ""
+                currentLogo = ""
+                currentGroup = ""
+            }
+        }
+    }
+    result
 }
