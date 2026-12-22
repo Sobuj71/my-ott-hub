@@ -1,11 +1,16 @@
 package com.myott.hub
 
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
+import android.annotation.SuppressLint
 import android.os.Bundle
-import android.widget.Toast
+import android.view.ViewGroup
+import android.webkit.CookieManager
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -23,43 +28,42 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 
 data class OttSite(
     val name: String,
     val category: String,
-    val packageName: String,
     val webUrl: String,
-    val tag: String = "App"
+    val tag: String = "OTT"
 )
 
 val allOttSites = listOf(
-    OttSite("Hoichoi", "Bangla OTT", "com.viewlift.hoichoi", "https://www.hoichoi.tv"),
-    OttSite("Chorki", "Bangla OTT", "com.prothomalo.chorki", "https://www.chorki.com"),
-    OttSite("Bongo", "Bangla OTT", "com.bongo.bongobd", "https://bongobd.com"),
-    OttSite("Bioscope+", "Bangla OTT", "com.bongo.bioscope", "https://www.bioscopelive.com", "Live"),
-    OttSite("Toffee", "Bangla OTT", "com.banglalink.toffee", "https://toffeelive.com", "Live"),
-    OttSite("Binge", "Bangla OTT", "com.reddotdigitalit.binge", "https://binge.buzz"),
-    OttSite("DeeptoPlay", "Bangla OTT", "com.gotipath.deeptotvapp", "https://www.deeptoplay.com"),
-    OttSite("BanglaFlix", "Bangla OTT", "com.ebsolutions.banglaflix", "https://banglaflix.com.bd"),
-    OttSite("TeleFlix", "Bangla OTT", "com.teleflix.bd", "https://teleflix.com.bd"),
-    OttSite("Cinespot", "Bangla OTT", "com.cinespot.app", "https://www.cinespot.mobi"),
-    OttSite("Jagobd", "Free/Live", "com.jagobd.banglatv", "https://www.jagobd.com", "Live"),
-    OttSite("Netflix", "International", "com.netflix.mediaclient", "https://www.netflix.com"),
-    OttSite("Prime Video", "International", "com.amazon.avod.thirdpartyclient", "https://www.primevideo.com"),
-    OttSite("JioHotstar", "International", "in.startv.hotstar", "https://www.hotstar.com"),
-    OttSite("SonyLIV", "International", "com.sonyliv", "https://www.sonyliv.com"),
-    OttSite("Zee5", "International", "com.graymatrix.did", "https://www.zee5.com"),
-    OttSite("ALTT", "International", "com.balaji.alt", "https://www.altt.co.in"),
-    OttSite("Ullu", "International", "com.ullu.app", "https://ullu.app"),
-    OttSite("T Sports", "Sports", "com.tsports.app", "https://www.tsports.com", "Live"),
-    OttSite("Rabbitholebd", "Sports", "com.rabbitholebd.sports", "https://www.rabbitholebd.com", "Live"),
-    OttSite("Pluto TV", "Free/Live", "tv.pluto.android", "https://pluto.tv", "Live"),
-    OttSite("Plex TV", "Free/Live", "com.plexapp.android", "https://watch.plex.tv", "Live")
+    OttSite("Hoichoi", "Bangla OTT", "https://www.hoichoi.tv"),
+    OttSite("Chorki", "Bangla OTT", "https://www.chorki.com"),
+    OttSite("Bongo", "Bangla OTT", "https://bongobd.com"),
+    OttSite("Bioscope+", "Bangla OTT", "https://www.bioscopelive.com", "Live"),
+    OttSite("Toffee", "Bangla OTT", "https://toffeelive.com", "Live"),
+    OttSite("Binge", "Bangla OTT", "https://binge.buzz"),
+    OttSite("DeeptoPlay", "Bangla OTT", "https://www.deeptoplay.com"),
+    OttSite("BanglaFlix", "Bangla OTT", "https://banglaflix.com.bd"),
+    OttSite("TeleFlix", "Bangla OTT", "https://teleflix.com.bd"),
+    OttSite("Cinespot", "Bangla OTT", "https://www.cinespot.mobi"),
+    OttSite("Jagobd", "Free/Live", "https://www.jagobd.com", "Live"),
+    OttSite("Netflix", "International", "https://www.netflix.com"),
+    OttSite("Prime Video", "International", "https://www.primevideo.com"),
+    OttSite("JioHotstar", "International", "https://www.hotstar.com"),
+    OttSite("SonyLIV", "International", "https://www.sonyliv.com"),
+    OttSite("Zee5", "International", "https://www.zee5.com"),
+    OttSite("ALTT", "International", "https://www.altt.co.in"),
+    OttSite("Ullu", "International", "https://ullu.app"),
+    OttSite("T Sports", "Sports", "https://www.tsports.com", "Live"),
+    OttSite("Rabbitholebd", "Sports", "https://www.rabbitholebd.com", "Live"),
+    OttSite("Pluto TV", "Free/Live", "https://pluto.tv", "Live"),
+    OttSite("Plex TV", "Free/Live", "https://watch.plex.tv", "Live")
 )
 
 class MainActivity : ComponentActivity() {
@@ -73,9 +77,17 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun OttHubApp() {
-    val context = LocalContext.current
     val categories = listOf("All", "Bangla OTT", "International", "Sports", "Free/Live")
     var selectedCategory by remember { mutableStateOf("All") }
+    var activeSite by remember { mutableStateOf<OttSite?>(null) }
+
+    if (activeSite != null) {
+        InAppBrowserScreen(
+            site = activeSite!!,
+            onClose = { activeSite = null }
+        )
+        return
+    }
 
     val filtered = remember(selectedCategory) {
         if (selectedCategory == "All") allOttSites
@@ -89,7 +101,7 @@ fun OttHubApp() {
             .padding(16.dp)
     ) {
         Text("MyOTT Hub", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Text("All Platforms in One Place", color = Color(0xFF94A3B8), fontSize = 12.sp)
+        Text("Watch Directly Inside the App", color = Color(0xFF94A3B8), fontSize = 12.sp)
         Spacer(modifier = Modifier.height(14.dp))
 
         Row(
@@ -123,7 +135,7 @@ fun OttHubApp() {
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             items(filtered) { site ->
-                OttCard(site) { openSite(context, site) }
+                OttCard(site) { activeSite = site }
             }
         }
     }
@@ -168,15 +180,74 @@ fun OttCard(site: OttSite, onClick: () -> Unit) {
     }
 }
 
-private fun openSite(context: Context, site: OttSite) {
-    try {
-        val intent = context.packageManager.getLaunchIntentForPackage(site.packageName)
-        if (intent != null) {
-            context.startActivity(intent)
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+fun InAppBrowserScreen(site: OttSite, onClose: () -> Unit) {
+    var webViewRef by remember { mutableStateOf<WebView?>(null) }
+
+    // মোবাইলের Back বাটন চাপলে আগের পেজে যাবে বা অ্যাপের হোমে ফিরবে
+    BackHandler {
+        if (webViewRef?.canGoBack() == true) {
+            webViewRef?.goBack()
         } else {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(site.webUrl)))
+            onClose()
         }
-    } catch (e: Exception) {
-        Toast.makeText(context, "${site.name} ওপেন করা যায়নি", Toast.LENGTH_SHORT).show()
+    }
+
+    Column(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+        // টপ বার
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color(0xFF0F172A))
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = "← Back",
+                color = Color(0xFF10B981),
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.clickable { onClose() }
+            )
+            Text(
+                text = site.name,
+                color = Color.White,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(modifier = Modifier.width(40.dp))
+        }
+
+        // অ্যাপের ভেতরেই WebView প্লেয়ার
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { context ->
+                WebView(context).apply {
+                    layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                    CookieManager.getInstance().setAcceptCookie(true)
+                    CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+                    settings.javaScriptEnabled = true
+                    settings.domStorageEnabled = true
+                    settings.mediaPlaybackRequiresUserGesture = false
+                    settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                    webChromeClient = WebChromeClient()
+                    webViewClient = object : WebViewClient() {
+                        override fun shouldOverrideUrlLoading(
+                            view: WebView?,
+                            request: WebResourceRequest?
+                        ): Boolean {
+                            return false // সব লিংক অ্যাপের ভেতরেই ওপেন হবে
+                        }
+                    }
+                    loadUrl(site.webUrl)
+                    webViewRef = this
+                }
+            }
+        )
     }
 }
